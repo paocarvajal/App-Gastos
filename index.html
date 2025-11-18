@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Gastos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Librería para Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Librería para PDF (Básica) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.10.377/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.10.377/pdf.worker.min.js';
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f9fafb; 
+        }
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            cursor: pointer;
+            opacity: 0.6;
+            filter: invert(0.8);
+        }
+        .rotate-180 {
+            transform: rotate(180deg);
+        }
+        .transition-transform {
+            transition-property: transform;
+            transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+            transition-duration: 300ms;
+        }
+        #payment-modal {
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 relative">
+
+    <!-- Modal de Registro de Pago -->
+    <div id="payment-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 transform transition-all">
+            <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                💸 Registrar Pago a Tarjeta
+            </h3>
+            <p class="text-sm text-gray-500 mb-4">Abonar a deuda de: <b id="modal-card-name" class="text-gray-800"></b></p>
+            
+            <form id="payment-form" class="space-y-4">
+                <input type="hidden" id="modal-card-id">
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-1">Monto del Pago</label>
+                    <input type="number" id="payment-amount" placeholder="0.00" step="0.01" class="w-full px-4 py-3 text-lg border-gray-200 border rounded-xl focus:ring-green-500 focus:border-green-500" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-1">Fecha del Pago</label>
+                    <input type="date" id="payment-date" class="w-full px-4 py-3 text-lg border-gray-200 border rounded-xl focus:ring-green-500 focus:border-green-500" required>
+                </div>
+                <div class="flex gap-3 mt-6">
+                    <button type="button" id="close-modal-btn" class="flex-1 py-3 text-gray-600 bg-gray-100 rounded-xl font-medium hover:bg-gray-200 transition-colors">Cancelar</button>
+                    <button type="submit" class="flex-1 py-3 text-white bg-green-600 rounded-xl font-bold hover:bg-green-700 transition-colors shadow-md">Guardar Pago</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="container mx-auto max-w-2xl p-4 sm:p-6 space-y-8">
+
+        <header class="text-center">
+            <h1 class="text-3xl sm:text-4xl font-bold text-pink-500">Mis Gastos</h1>
+            <p class="text-gray-500 mt-2 text-lg">Control de Tarjetas y Viajes</p>
+        </header>
+
+        <!-- Sección de Importación -->
+        <div class="bg-blue-50 p-6 rounded-2xl shadow-lg border border-blue-100">
+            <h2 class="text-xl font-bold mb-4 text-blue-700 flex items-center gap-2">
+                📂 Cargar Estados de Cuenta
+            </h2>
+            <p class="text-sm text-blue-600 mb-4">
+                Sube aquí tus archivos. Para registrar abonos en Excel, usa la columna "Tipo" o pon el monto en negativo.
+            </p>
+            
+            <div class="space-y-3">
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button id="download-template-btn" class="flex-1 bg-white text-blue-600 font-semibold py-3 px-4 rounded-xl border border-blue-200 hover:bg-blue-50 transition-colors text-sm">
+                        1. Descargar Plantilla Excel
+                    </button>
+                    <label class="flex-1 bg-blue-600 text-white font-semibold py-3 px-4 rounded-xl hover:bg-blue-700 transition-colors text-center cursor-pointer text-sm flex items-center justify-center gap-2">
+                        <span>2. Subir Excel (.xlsx)</span>
+                        <input type="file" id="import-excel-input" accept=".xlsx, .xls" class="hidden">
+                    </label>
+                </div>
+                <div class="relative flex py-2 items-center">
+                    <div class="flex-grow border-t border-blue-200"></div>
+                    <span class="flex-shrink-0 mx-4 text-blue-400 text-xs">O INTENTA CON PDF</span>
+                    <div class="flex-grow border-t border-blue-200"></div>
+                </div>
+                <label class="block w-full bg-white text-blue-600 font-semibold py-3 px-4 rounded-xl border-2 border-dashed border-blue-300 hover:bg-blue-50 transition-colors text-center cursor-pointer text-sm">
+                    <span>📄 Subir Estado de Cuenta en PDF</span>
+                    <input type="file" id="import-pdf-input" accept=".pdf" class="hidden">
+                </label>
+            </div>
+            <p id="import-feedback" class="text-sm mt-3 font-medium hidden"></p>
+        </div>
+
+        <!-- Sección de Resumen por Tarjeta -->
+        <div class="bg-white p-6 rounded-2xl shadow-lg">
+            <h2 class="text-xl font-bold mb-4 text-gray-700 flex items-center justify-between">
+                Resumen de Cuentas
+            </h2>
+            <div id="summary-list" class="space-y-3">
+                <!-- Se llena con JS -->
+            </div>
+            <div id="current-filter" class="hidden mt-4 p-3 bg-pink-50 border border-pink-100 text-pink-700 rounded-lg text-sm flex justify-between items-center">
+                <span>Filtrando por: <span id="current-filter-text" class="font-semibold"></span></span>
+                <button id="clear-filter-btn" class="text-xs underline hover:text-pink-900">Ver todo</button>
+            </div>
+        </div>
+
+        <!-- Sección de Agregar Gasto Manual -->
+        <div class="bg-white p-6 rounded-2xl shadow-lg">
+            <h2 class="text-xl font-bold mb-4 text-gray-700">Agregar Movimiento Manual</h2>
+            <form id="expense-form" class="space-y-4">
+                <input type="hidden" id="editing-expense-id">
+
+                <div>
+                    <label for="description" class="block text-sm font-medium text-gray-600 mb-1">Descripción</label>
+                    <input type="text" id="description" placeholder="Ej: Café Starbucks" class="w-full px-4 py-3 text-lg border-gray-200 border rounded-xl focus:ring-pink-400 focus:border-pink-400" required>
+                </div>
+                <div>
+                    <label for="location" class="block text-sm font-medium text-gray-600 mb-1">¿Dónde? (Opcional)</label>
+                    <input type="text" id="location" placeholder="Ej: Aeropuerto" class="w-full px-4 py-3 text-lg border-gray-200 border rounded-xl focus:ring-pink-400 focus:border-pink-400">
+                </div>
+
+                <!-- Tipo de Movimiento -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-2">Tipo de Movimiento</label>
+                    <div class="flex gap-2">
+                        <button type="button" id="type-expense" class="flex-1 py-2 px-4 rounded-lg border-2 border-pink-500 bg-pink-500 text-white font-medium transition-all">Gasto (Cargo)</button>
+                        <button type="button" id="type-income" class="flex-1 py-2 px-4 rounded-lg border-2 border-gray-200 text-gray-600 font-medium transition-all">Ingreso (Abono)</button>
+                    </div>
+                    <input type="hidden" id="transaction-type" value="expense">
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="amount" class="block text-sm font-medium text-gray-600 mb-1">Monto</label>
+                        <input type="number" id="amount" placeholder="0.00" step="0.01" class="w-full px-4 py-3 text-lg border-gray-200 border rounded-xl focus:ring-pink-400 focus:border-pink-400" required>
+                    </div>
+                    <div>
+                        <label for="currency" class="block text-sm font-medium text-gray-600 mb-1">Moneda</label>
+                        <select id="currency" class="w-full px-4 py-3 text-lg bg-white border-gray-200 border rounded-xl focus:ring-pink-400 focus:border-pink-400">
+                            <option value="MXN">Pesos (MXN)</option>
+                            <option value="USD">Dólares (USD)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-2">Método</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" data-payment="Efectivo" class="payment-method-btn flex items-center justify-center gap-2 p-3 text-base border-2 border-gray-200 rounded-xl transition-all">💵 Efectivo</button>
+                        <button type="button" data-payment="Tarjeta" class="payment-method-btn flex items-center justify-center gap-2 p-3 text-base border-2 border-gray-200 rounded-xl transition-all">💳 Tarjeta</button>
+                        <button type="button" data-payment="Transferencia" class="payment-method-btn flex items-center justify-center gap-2 p-3 text-base border-2 border-gray-200 rounded-xl transition-all">📱 Transfer</button>
+                    </div>
+                    <input type="hidden" id="payment-method" required>
+                </div>
+                
+                <div id="card-options" class="hidden space-y-4 pt-4 border-t border-gray-100">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-600 mb-2">Selecciona la Tarjeta:</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" data-card-id="banamex_roja" class="card-btn p-3 text-base border-2 border-gray-200 rounded-xl transition-all">Banamex Débito</button>
+                            <button type="button" data-card-id="banamex_joy" class="card-btn p-3 text-base border-2 border-gray-200 rounded-xl transition-all">Banamex Joy</button>
+                            <button type="button" data-card-id="banorte_debito" class="card-btn p-3 text-base border-2 border-gray-200 rounded-xl transition-all">Banorte Débito</button>
+                            <button type="button" data-card-id="banorte_credito" class="card-btn p-3 text-base border-2 border-gray-200 rounded-xl transition-all">Banorte Crédito</button>
+                            <button type="button" data-card-id="bienestar" class="card-btn p-3 text-base border-2 border-gray-200 rounded-xl transition-all">Bienestar</button>
+                            <button type="button" data-card-id="invex" class="card-btn p-3 text-base border-2 border-gray-200 rounded-xl transition-all">Invex Aeropuerto</button>
+                        </div>
+                        <input type="hidden" id="selected-card-info" required>
+                    </div>
+                    <div id="installments-section" class="hidden">
+                        <label for="installments-months" class="block text-sm font-medium text-gray-600 mb-1">¿A Meses Sin Intereses?</label>
+                        <select id="installments-months" class="w-full px-4 py-3 text-lg bg-white border-gray-200 border rounded-xl focus:ring-pink-400 focus:border-pink-400">
+                            <option value="0">No (Pago único)</option>
+                            <option value="3">3 Meses</option>
+                            <option value="6">6 Meses</option>
+                            <option value="9">9 Meses</option>
+                            <option value="12">12 Meses</option>
+                            <option value="18">18 Meses</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="date" class="block text-sm font-medium text-gray-600 mb-1">Fecha</label>
+                    <input type="date" id="date" class="w-full px-4 py-3 text-lg border-gray-200 border rounded-xl focus:ring-pink-400 focus:border-pink-400" required>
+                </div>
+
+                <button type="submit" class="w-full bg-pink-500 text-white font-bold text-lg py-4 rounded-xl hover:bg-pink-600 transition-colors shadow-md">
+                    Guardar Movimiento
+                </button>
+            </form>
+        </div>
+
+        <!-- Listado de Gastos -->
+        <div class="bg-white p-6 rounded-2xl shadow-lg">
+            <div class="flex flex-col sm:flex-row justify-between items-center mb-4 gap-3">
+                 <button id="toggle-expenses-btn" class="flex items-center gap-2 text-xl font-bold text-gray-700 hover:text-pink-500 transition-colors w-full sm:w-auto">
+                    <span>Movimientos Registrados</span>
+                    <svg id="toggle-icon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                 </button>
+                 
+                 <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                    <select id="sort-expenses" class="text-sm border-gray-200 border rounded-lg px-2 py-2 bg-white text-gray-600 focus:ring-pink-400 focus:border-pink-400 shadow-sm">
+                        <option value="date">📅 Por Fecha</option>
+                        <option value="card">💳 Por Tarjeta</option>
+                    </select>
+                    <button id="delete-all-btn" class="text-xs text-red-400 underline hover:text-red-600 whitespace-nowrap">Borrar Todo</button>
+                 </div>
+            </div>
+           
+            <div id="expenses-container" class="transition-all duration-300 ease-in-out">
+                <div id="expenses-list" class="space-y-4"></div>
+                <div id="empty-state" class="hidden text-center py-10">
+                    <p class="text-gray-400 text-lg">No hay movimientos.<br>Sube un Excel o registra uno nuevo.</p>
+                </div>
+            </div>
+        </div>
+
+         <!-- Reportería -->
+        <div class="bg-white p-6 rounded-2xl shadow-lg">
+            <h2 class="text-xl font-bold mb-4 text-gray-700">Generar Reporte</h2>
+            <button id="generate-report-btn" class="w-full bg-teal-500 text-white font-bold text-lg py-4 rounded-xl hover:bg-teal-600 transition-colors shadow-md flex items-center justify-center gap-2">
+                ⬇️ Compartir Excel por WhatsApp
+            </button>
+            <p id="report-feedback" class="text-gray-700 mt-4 hidden p-3 rounded-lg border text-sm"></p>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const expenseForm = document.getElementById('expense-form');
+            const editingExpenseIdInput = document.getElementById('editing-expense-id');
+            const descriptionInput = document.getElementById('description');
+            const locationInput = document.getElementById('location');
+            const amountInput = document.getElementById('amount');
+            const currencySelect = document.getElementById('currency');
+            const dateInput = document.getElementById('date');
+            
+            const expensesList = document.getElementById('expenses-list');
+            const expensesContainer = document.getElementById('expenses-container');
+            const emptyState = document.getElementById('empty-state');
+            const toggleExpensesBtn = document.getElementById('toggle-expenses-btn');
+            const toggleIcon = document.getElementById('toggle-icon');
+            const sortExpensesSelect = document.getElementById('sort-expenses');
+            const deleteAllBtn = document.getElementById('delete-all-btn');
+
+            const summaryList = document.getElementById('summary-list');
+            const generateReportBtn = document.getElementById('generate-report-btn');
+            const reportFeedback = document.getElementById('report-feedback');
+            const currentFilterBox = document.getElementById('current-filter');
+            const currentFilterText = document.getElementById('current-filter-text');
+            const clearFilterBtn = document.getElementById('clear-filter-btn');
+            
+            const paymentModal = document.getElementById('payment-modal');
+            const paymentForm = document.getElementById('payment-form');
+            const modalCardName = document.getElementById('modal-card-name');
+            const modalCardIdInput = document.getElementById('modal-card-id');
+            const paymentAmountInput = document.getElementById('payment-amount');
+            const paymentDateInput = document.getElementById('payment-date');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+
+            const typeExpenseBtn = document.getElementById('type-expense');
+            const typeIncomeBtn = document.getElementById('type-income');
+            const transactionTypeInput = document.getElementById('transaction-type');
+
+            const downloadTemplateBtn = document.getElementById('download-template-btn');
+            const importExcelInput = document.getElementById('import-excel-input');
+            const importPdfInput = document.getElementById('import-pdf-input');
+            const importFeedback = document.getElementById('import-feedback');
+
+            const paymentMethodBtns = document.querySelectorAll('.payment-method-btn');
+            const paymentMethodInput = document.getElementById('payment-method');
+            const cardOptions = document.getElementById('card-options');
+            const cardBtns = document.querySelectorAll('.card-btn');
+            const selectedCardInfoInput = document.getElementById('selected-card-info');
+            const installmentsSection = document.getElementById('installments-section');
+            const installmentsSelect = document.getElementById('installments-months');
+
+            const cards = {
+                'banamex_roja': { name: 'Banamex Débito', type: 'debit', style: 'bg-red-50 border-red-400 text-red-700' },
+                'banamex_joy': { name: 'Banamex Joy', type: 'credit', cutDay: 15, payDay: 4, style: 'bg-pink-50 border-pink-400 text-pink-700' }, 
+                'banorte_debito': { name: 'Banorte Débito', type: 'debit', style: 'bg-green-50 border-green-500 text-green-700' },
+                'banorte_credito': { name: 'Banorte Crédito', type: 'credit', cutDay: 10, payTermDays: 20, style: 'bg-green-50 border-green-500 text-green-700' }, 
+                'bienestar': { name: 'Bienestar', type: 'debit', style: 'bg-gray-50 border-gray-400 text-gray-700' },
+                'invex': { name: 'Invex Aeropuerto', type: 'credit', cutDay: 27, payDay: 18, style: 'bg-yellow-50 border-yellow-500 text-yellow-700' } 
+            };
+
+            const STORAGE_KEY = 'gastos_mama_v2'; 
+            const BALANCE_KEY = 'saldos_iniciales_mama';
+            
+            let expenses = [];
+            let initialBalances = {};
+            let currentFilter = null;
+            let currentSort = 'date'; 
+            let isExpensesExpanded = true;
+
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) expenses = JSON.parse(saved);
+                const savedBalances = localStorage.getItem(BALANCE_KEY);
+                if (savedBalances) initialBalances = JSON.parse(savedBalances);
+            } catch (e) {
+                console.log("Iniciando en blanco.");
+            }
+
+            const formatCurrency = (amount, currency) => {
+                return new Intl.NumberFormat('es-MX', { style: 'currency', currency: currency }).format(amount);
+            };
+
+            const saveExpenses = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+            const saveBalances = () => localStorage.setItem(BALANCE_KEY, JSON.stringify(initialBalances));
+
+            const getSortedExpenses = () => {
+                const list = [...expenses];
+                if (currentSort === 'date') {
+                    // Orden descendente por fecha
+                    return list.sort((a, b) => new Date(b.date) - new Date(a.date));
+                } else if (currentSort === 'card') {
+                    return list.sort((a, b) => {
+                        let nameA = a.paymentMethod;
+                        if (a.paymentMethod === 'Tarjeta' && a.cardInfo) nameA = a.cardInfo.name;
+                        let nameB = b.paymentMethod;
+                        if (b.paymentMethod === 'Tarjeta' && b.cardInfo) nameB = b.cardInfo.name;
+                        const comparison = nameA.localeCompare(nameB);
+                        if (comparison === 0) return new Date(b.date) - new Date(a.date);
+                        return comparison;
+                    });
+                }
+                return list;
+            };
+
+            const calculatePaymentDate = (expense) => {
+                if (!expense.cardInfo || expense.cardInfo.type !== 'credit') return 'N/A';
+                if (expense.amount < 0) return 'Abono';
+
+                const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+                const [year, month, day] = expense.date.split('-').map(Number);
+                const { cutDay, payDay, payTermDays } = expense.cardInfo;
+
+                let cutOffYear = year;
+                let cutOffMonth = month - 1;
+
+                if (day > cutDay) {
+                    cutOffMonth += 1;
+                    if (cutOffMonth > 11) {
+                        cutOffMonth = 0;
+                        cutOffYear += 1;
+                    }
+                }
+                
+                const cutOffDate = new Date(cutOffYear, cutOffMonth, cutDay);
+                let paymentDate;
+
+                if (payDay) {
+                    let paymentMonth = cutOffMonth + 1;
+                    let paymentYear = cutOffYear;
+                    if (paymentMonth > 11) {
+                        paymentMonth = 0;
+                        paymentYear += 1;
+                    }
+                    paymentDate = new Date(paymentYear, paymentMonth, payDay);
+                } else if (payTermDays) {
+                    paymentDate = new Date(cutOffDate);
+                    paymentDate.setDate(cutOffDate.getDate() + payTermDays);
+                }
+
+                if (!paymentDate) return 'Pendiente';
+                return `${paymentDate.getDate()} ${monthNames[paymentDate.getMonth()]}`;
+            };
+
+            const renderSummary = () => {
+                const summary = {};
+                Object.keys(cards).forEach(key => {
+                    summary[`${key}_MXN`] = { total: 0, cardName: cards[key].name, currency: 'MXN', style: cards[key].style, type: cards[key].type, cardId: key };
+                });
+
+                expenses.forEach(expense => {
+                    if (expense.paymentMethod === 'Tarjeta' && expense.cardInfo && expense.cardInfo.name) {
+                        const cardId = Object.keys(cards).find(id => cards[id].name === expense.cardInfo.name);
+                        if (cardId) {
+                            const key = `${cardId}_${expense.currency}`;
+                            if (!summary[key]) {
+                                summary[key] = { total: 0, cardName: cards[cardId].name, currency: expense.currency, style: cards[cardId].style, type: cards[cardId].type, cardId: cardId };
+                            }
+                            
+                            if (cards[cardId].type === 'debit') {
+                                // En Débito: Sumamos Gastos (Positivos) y Abonos (Negativos)
+                                // Total = GastoNeto.
+                                summary[key].total += expense.amount;
+                            } else {
+                                // En Crédito:
+                                // Deuda = Gastos - Pagos
+                                // expense.amount positivo = Gasto (Suma deuda)
+                                // expense.amount negativo = Pago (Resta deuda)
+                                // Si MSI:
+                                let amountToAdd = expense.amount;
+                                if (expense.amount > 0 && expense.installments > 0) {
+                                    amountToAdd = expense.amount / expense.installments;
+                                }
+                                summary[key].total += amountToAdd;
+                            }
+                        }
+                    }
+                });
+
+                summaryList.innerHTML = '';
+                
+                const orderedKeys = Object.keys(summary).sort((a, b) => {
+                    if (summary[a].type === 'credit' && summary[b].type !== 'credit') return -1;
+                    if (summary[a].type !== 'credit' && summary[b].type === 'credit') return 1;
+                    return 0;
+                });
+
+                orderedKeys.forEach(key => {
+                    const data = summary[key];
+                    const initial = initialBalances[data.cardId] || 0;
+                    
+                    let label, displayAmount, actionButton = '', paymentDueInfo = '', textColorClass = 'text-gray-800';
+
+                    if (data.type === 'debit') {
+                        label = 'Saldo Actual Estimado';
+                        // Saldo = Inicial - (Gastos - Ingresos)
+                        // Saldo = Inicial - TotalNeto
+                        displayAmount = initial - data.total;
+                        
+                        // Botón Saldo Inicial
+                        actionButton = `<button class="text-xs text-blue-600 font-bold mt-1 bg-white px-2 py-1 rounded border shadow-sm hover:bg-blue-50 block w-full sm:w-auto text-center" data-set-balance="${data.cardId}">🎯 Ajustar Saldo Inicial</button>`;
+                    
+                    } else {
+                        // Crédito:
+                        // DeudaTotal = DeudaInicial + TotalNeto(Gastos-Pagos)
+                        displayAmount = initial + data.total;
+
+                        if (displayAmount > 0) {
+                            label = 'Deuda Estimada (Pagar)';
+                            textColorClass = 'text-orange-600';
+                        } else {
+                            label = 'Saldo a Favor';
+                            textColorClass = 'text-green-600';
+                            displayAmount = Math.abs(displayAmount);
+                        }
+                        
+                        const tempExpense = { date: new Date().toISOString().slice(0,10), cardInfo: cards[data.cardId], amount: 100, installments: 0 };
+                        const nextPaymentDate = calculatePaymentDate(tempExpense);
+                        paymentDueInfo = `<p class="text-xs text-gray-500 mt-1">Pago Límite: <b>${nextPaymentDate}</b></p>`;
+
+                        // Botones Crédito
+                        actionButton = `
+                            <div class="flex flex-wrap gap-2 mt-2 justify-end">
+                                <button class="text-xs text-blue-600 font-bold bg-blue-50 px-2 py-1 rounded border border-blue-200 hover:bg-blue-100" data-set-balance="${data.cardId}">🎯 Deuda Inicial</button>
+                                <button class="text-xs text-green-600 font-bold bg-green-50 px-2 py-1 rounded border border-green-200 hover:bg-green-100" data-pay-card="${data.cardId}">💸 Registrar Pago</button>
+                                ${data.total !== 0 ? `<button class="text-xs underline cursor-pointer hover:text-pink-600" data-filter-id="${data.cardId}" data-filter-curr="${data.currency}">Ver detalles</button>` : ''}
+                            </div>
+                        `;
+                    }
+                    
+                    const div = document.createElement('div');
+                    div.className = `flex justify-between items-start p-3 rounded-lg border ${data.style} bg-opacity-20`;
+                    div.innerHTML = `
+                        <div class="flex-1">
+                            <p class="font-bold text-sm sm:text-base">${data.cardName} <span class="text-xs font-normal">(${data.currency})</span></p>
+                            <p class="text-xs opacity-80">${label}</p>
+                            ${data.type === 'credit' ? paymentDueInfo : ''}
+                            ${data.type === 'debit' ? actionButton : ''} 
+                        </div>
+                        <div class="text-right">
+                            <p class="font-bold text-lg ${textColorClass}">${formatCurrency(displayAmount, data.currency)}</p>
+                            ${data.type === 'credit' ? actionButton : ''}
+                        </div>
+                    `;
+                    summaryList.appendChild(div);
+                });
+            };
+
+            const renderExpenses = () => {
+                expensesList.innerHTML = '';
+                const sorted = getSortedExpenses();
+
+                const filtered = currentFilter 
+                    ? sorted.filter(e => e.cardInfo && Object.keys(cards).find(key => cards[key].name === e.cardInfo.name) === currentFilter.id && e.currency === currentFilter.currency)
+                    : sorted;
+
+                if (filtered.length === 0) {
+                    emptyState.classList.remove('hidden');
+                    expensesContainer.classList.remove('hidden'); 
+                    return;
+                }
+                emptyState.classList.add('hidden');
+
+                filtered.forEach(expense => {
+                    const el = document.createElement('div');
+                    el.className = 'bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex justify-between items-start';
+                    
+                    const isIncome = expense.amount < 0;
+                    
+                    let subtext = expense.paymentMethod;
+                    if (expense.paymentMethod === 'Tarjeta') {
+                        const msiInfo = expense.installments > 0 ? ` • ${expense.installments} MSI` : '';
+                        subtext = `${expense.cardInfo ? expense.cardInfo.name : 'Tarjeta'} ${msiInfo}`;
+                    }
+
+                    const amountColor = isIncome ? 'text-green-600' : 'text-pink-600';
+                    const displayText = isIncome ? (expense.description === 'PAGO A TARJETA' ? 'PAGO A TARJETA' : expense.description) : expense.description;
+
+                    el.innerHTML = `
+                        <div>
+                            <div class="flex items-baseline gap-2">
+                                <h3 class="font-bold text-gray-800">${displayText}</h3>
+                                <span class="text-xs text-gray-400">${new Date(expense.date).toLocaleDateString('es-MX', {day: 'numeric', month: 'short'})}</span>
+                            </div>
+                            ${expense.location ? `<p class="text-xs text-gray-500 italic">📍 ${expense.location}</p>` : ''}
+                            <p class="text-xs text-gray-500 mt-1 font-medium">${subtext}</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-bold ${amountColor} text-lg">${isIncome ? '+' : '-'} ${formatCurrency(Math.abs(expense.amount), expense.currency)}</p>
+                            <div class="flex justify-end gap-3 mt-2">
+                                <button data-id="${expense.id}" class="edit-btn text-blue-400 text-xs underline">Editar</button>
+                                <button data-id="${expense.id}" class="delete-btn text-red-400 text-xs underline">Borrar</button>
+                            </div>
+                        </div>
+                    `;
+                    expensesList.appendChild(el);
+                });
+            };
+
+            const refreshUI = () => {
+                renderSummary();
+                renderExpenses();
+                if (currentFilter) {
+                    currentFilterBox.classList.remove('hidden');
+                    currentFilterText.textContent = `${cards[currentFilter.id].name} (${currentFilter.currency})`;
+                } else {
+                    currentFilterBox.classList.add('hidden');
+                }
+            };
+
+            // --- EVENTOS ---
+            
+            toggleExpensesBtn.addEventListener('click', () => {
+                isExpensesExpanded = !isExpensesExpanded;
+                if (isExpensesExpanded) {
+                    expensesContainer.classList.remove('hidden', 'opacity-0', 'h-0');
+                    toggleIcon.classList.remove('rotate-180');
+                } else {
+                    expensesContainer.classList.add('hidden', 'opacity-0', 'h-0');
+                    toggleIcon.classList.add('rotate-180');
+                }
+            });
+
+            sortExpensesSelect.addEventListener('change', (e) => {
+                currentSort = e.target.value;
+                refreshUI();
+            });
+
+            summaryList.addEventListener('click', (e) => {
+                // Ajustar Saldo/Deuda Inicial
+                if (e.target.dataset.setBalance) {
+                    const cardId = e.target.dataset.setBalance;
+                    const currentInit = initialBalances[cardId] || 0;
+                    const isCredit = cards[cardId].type === 'credit';
+                    const promptText = isCredit 
+                        ? `Ingresa la DEUDA INICIAL de ${cards[cardId].name} (antes de los movimientos cargados):`
+                        : `Ingresa el SALDO INICIAL de ${cards[cardId].name} (antes de los movimientos cargados):`;
+                    
+                    const newVal = prompt(promptText, currentInit);
+                    
+                    if (newVal !== null) {
+                        const floatVal = parseFloat(newVal);
+                        if (!isNaN(floatVal)) {
+                            initialBalances[cardId] = floatVal;
+                            saveBalances();
+                            refreshUI();
+                        } else {
+                            alert("Por favor ingresa un número válido.");
+                        }
+                    }
+                }
+                if (e.target.dataset.payCard) {
+                    const cardId = e.target.dataset.payCard;
+                    modalCardIdInput.value = cardId;
+                    modalCardName.textContent = cards[cardId].name;
+                    paymentDateInput.value = new Date().toISOString().slice(0,10);
+                    paymentAmountInput.value = '';
+                    paymentModal.classList.remove('hidden');
+                }
+                if (e.target.dataset.filterId) {
+                    currentFilter = { id: e.target.dataset.filterId, currency: e.target.dataset.filterCurr };
+                    refreshUI();
+                }
+            });
+
+            closeModalBtn.addEventListener('click', () => {
+                paymentModal.classList.add('hidden');
+            });
+
+            paymentForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const cardId = modalCardIdInput.value;
+                const amount = parseFloat(paymentAmountInput.value);
+                const date = paymentDateInput.value;
+
+                if (!amount || isNaN(amount)) { alert("Ingresa un monto válido"); return; }
+
+                const newPayment = {
+                    id: Date.now(),
+                    description: "PAGO A TARJETA",
+                    location: "",
+                    amount: -Math.abs(amount), // Negativo
+                    currency: "MXN", 
+                    paymentMethod: "Tarjeta",
+                    cardInfo: cards[cardId],
+                    installments: 0,
+                    date: date
+                };
+
+                expenses.push(newPayment);
+                saveExpenses();
+                refreshUI();
+                paymentModal.classList.add('hidden');
+            });
+
+            const setTransactionType = (type) => {
+                transactionTypeInput.value = type;
+                if (type === 'expense') {
+                    typeExpenseBtn.classList.add('bg-pink-500', 'text-white', 'border-pink-500');
+                    typeExpenseBtn.classList.remove('bg-white', 'text-gray-600', 'border-gray-200');
+                    typeIncomeBtn.classList.remove('bg-green-500', 'text-white', 'border-green-500');
+                    typeIncomeBtn.classList.add('bg-white', 'text-gray-600', 'border-gray-200');
+                    expenseForm.querySelector('button[type="submit"]').classList.add('bg-pink-500', 'hover:bg-pink-600');
+                    expenseForm.querySelector('button[type="submit"]').classList.remove('bg-green-500', 'hover:bg-green-600');
+                } else {
+                    typeIncomeBtn.classList.add('bg-green-500', 'text-white', 'border-green-500');
+                    typeIncomeBtn.classList.remove('bg-white', 'text-gray-600', 'border-gray-200');
+                    typeExpenseBtn.classList.remove('bg-pink-500', 'text-white', 'border-pink-500');
+                    typeExpenseBtn.classList.add('bg-white', 'text-gray-600', 'border-gray-200');
+                    expenseForm.querySelector('button[type="submit"]').classList.remove('bg-pink-500', 'hover:bg-pink-600');
+                    expenseForm.querySelector('button[type="submit"]').classList.add('bg-green-500', 'hover:bg-green-600');
+                }
+            };
+
+            typeExpenseBtn.addEventListener('click', () => setTransactionType('expense'));
+            typeIncomeBtn.addEventListener('click', () => setTransactionType('income'));
+
+            paymentMethodBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    paymentMethodBtns.forEach(b => b.classList.remove('bg-pink-500', 'text-white', 'border-pink-500'));
+                    btn.classList.add('bg-pink-500', 'text-white', 'border-pink-500');
+                    const method = btn.dataset.payment;
+                    paymentMethodInput.value = method;
+                    if (method === 'Tarjeta') {
+                        cardOptions.classList.remove('hidden');
+                        selectedCardInfoInput.required = true;
+                    } else {
+                        cardOptions.classList.add('hidden');
+                        installmentsSection.classList.add('hidden');
+                        selectedCardInfoInput.required = false;
+                        cardBtns.forEach(b => {
+                            const style = cards[b.dataset.cardId].style.split(' ');
+                            b.classList.remove(...style);
+                        });
+                        selectedCardInfoInput.value = '';
+                    }
+                });
+            });
+
+            cardBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.dataset.cardId;
+                    const info = cards[id];
+                    cardBtns.forEach(b => {
+                        const style = cards[b.dataset.cardId].style.split(' ');
+                        b.classList.remove(...style);
+                    });
+                    btn.classList.add(...info.style.split(' '));
+                    selectedCardInfoInput.value = JSON.stringify(info);
+                    if (info.type === 'credit') {
+                        installmentsSection.classList.remove('hidden');
+                    } else {
+                        installmentsSection.classList.add('hidden');
+                        installmentsSelect.value = '0';
+                    }
+                });
+            });
+
+            expenseForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!paymentMethodInput.value) { alert('Selecciona un método de pago'); return; }
+                if (paymentMethodInput.value === 'Tarjeta' && !selectedCardInfoInput.value) { alert('Selecciona qué tarjeta usaste'); return; }
+                const editingId = parseFloat(editingExpenseIdInput.value);
+                let finalAmount = parseFloat(amountInput.value);
+                if (transactionTypeInput.value === 'income') {
+                    finalAmount = -Math.abs(finalAmount);
+                } else {
+                    finalAmount = Math.abs(finalAmount);
+                }
+                const newExpense = {
+                    id: editingId || Date.now(),
+                    description: descriptionInput.value,
+                    location: locationInput.value,
+                    amount: finalAmount,
+                    currency: currencySelect.value,
+                    paymentMethod: paymentMethodInput.value,
+                    cardInfo: selectedCardInfoInput.value ? JSON.parse(selectedCardInfoInput.value) : null,
+                    installments: parseInt(installmentsSelect.value) || 0,
+                    date: dateInput.value
+                };
+                if (editingId) {
+                    const index = expenses.findIndex(e => e.id === editingId);
+                    if (index !== -1) expenses[index] = newExpense;
+                } else {
+                    expenses.push(newExpense);
+                }
+                saveExpenses();
+                refreshUI();
+                expenseForm.reset();
+                editingExpenseIdInput.value = '';
+                setTransactionType('expense');
+                paymentMethodBtns.forEach(b => b.classList.remove('bg-pink-500', 'text-white', 'border-pink-500'));
+                cardOptions.classList.add('hidden');
+                dateInput.value = new Date().toISOString().slice(0,10);
+                window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});
+            });
+
+            expensesList.addEventListener('click', (e) => {
+                const id = parseFloat(e.target.dataset.id);
+                if (!id) return;
+                if (e.target.classList.contains('delete-btn')) {
+                    if(confirm('¿Eliminar este movimiento?')) {
+                        expenses = expenses.filter(ex => ex.id !== id);
+                        saveExpenses();
+                        refreshUI();
+                    }
+                }
+                if (e.target.classList.contains('edit-btn')) {
+                    const exp = expenses.find(ex => ex.id === id);
+                    if (exp) {
+                        editingExpenseIdInput.value = exp.id;
+                        descriptionInput.value = exp.description;
+                        locationInput.value = exp.location || '';
+                        amountInput.value = Math.abs(exp.amount);
+                        currencySelect.value = exp.currency;
+                        dateInput.value = exp.date;
+                        if (exp.amount < 0) setTransactionType('income');
+                        else setTransactionType('expense');
+                        paymentMethodBtns.forEach(btn => {
+                            if (btn.dataset.payment === exp.paymentMethod) btn.click();
+                        });
+                        if (exp.paymentMethod === 'Tarjeta' && exp.cardInfo) {
+                            const key = Object.keys(cards).find(k => cards[k].name === exp.cardInfo.name);
+                            if (key) {
+                                document.querySelector(`button[data-card-id="${key}"]`).click();
+                                installmentsSelect.value = exp.installments;
+                            }
+                        }
+                        window.scrollTo({top: expenseForm.offsetTop, behavior: 'smooth'});
+                    }
+                }
+            });
+
+            clearFilterBtn.addEventListener('click', () => {
+                currentFilter = null;
+                refreshUI();
+            });
+
+            deleteAllBtn.addEventListener('click', () => {
+                if(confirm('¿ESTÁS SEGURA? Esto borrará todos los registros.')) {
+                    expenses = [];
+                    initialBalances = {};
+                    saveExpenses();
+                    saveBalances();
+                    refreshUI();
+                }
+            });
+
+            downloadTemplateBtn.addEventListener('click', () => {
+                const data = [
+                    {"Fecha": "2025-11-18", "Concepto": "Ej: Superama", "Monto": 1500.50, "Moneda": "MXN", "Tipo (Cargo/Abono)": "Cargo", "Tarjeta": "Banamex Débito", "MSI": 0},
+                    {"Fecha": "2025-11-15", "Concepto": "Nómina", "Monto": 8000.00, "Moneda": "MXN", "Tipo (Cargo/Abono)": "Abono", "Tarjeta": "Banamex Débito", "MSI": 0}
+                ];
+                const ws = XLSX.utils.json_to_sheet(data);
+                
+                const summaryData = [
+                    {"Tarjeta": "Banamex Joy (Crédito)", "Corte": "Día 15", "Pago Límite": "Día 4 del sig. mes"},
+                    {"Tarjeta": "Banorte Crédito", "Corte": "Día 10", "Pago Límite": "Día 30/31 (20 días después)"},
+                    {"Tarjeta": "Invex Aeropuerto (Crédito)", "Corte": "Día 27", "Pago Límite": "Día 18 del sig. mes"},
+                    {"Tarjeta": "Banamex Débito", "Corte": "N/A", "Pago Límite": "N/A"},
+                    {"Tarjeta": "Banorte Débito", "Corte": "N/A", "Pago Límite": "N/A"},
+                    {"Tarjeta": "Bienestar (Débito)", "Corte": "N/A", "Pago Límite": "N/A"}
+                ];
+                const wsSummary = XLSX.utils.json_to_sheet(summaryData);
+
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Movimientos");
+                XLSX.utils.book_append_sheet(wb, wsSummary, "Resumen_Cuentas");
+                
+                XLSX.writeFile(wb, "Plantilla_Gastos.xlsx");
+            });
+
+            importExcelInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if(!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const data = new Uint8Array(ev.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const json = XLSX.utils.sheet_to_json(sheet);
+                    let count = 0;
+                    json.forEach(row => {
+                        const desc = row['Concepto'] || row['Descripción'] || row['Description'];
+                        let monto = parseFloat(row['Monto'] || row['Amount'] || row['Importe']);
+                        const fechaRaw = row['Fecha'] || row['Date'];
+                        const cardName = row['Tarjeta'] || row['Card'];
+                        const tipo = row['Tipo (Cargo/Abono)'] || row['Tipo'] || '';
+                        if (desc && !isNaN(monto)) {
+                            const esAbono = tipo.toLowerCase().includes('abono') || tipo.toLowerCase().includes('depósito') || tipo.toLowerCase().includes('ingreso') || tipo.toLowerCase().includes('pago');
+                            if (esAbono) monto = -Math.abs(monto);
+                            let cardInfo = null;
+                            let method = 'Efectivo';
+                            if (cardName) {
+                                method = 'Tarjeta';
+                                const key = Object.keys(cards).find(k => cards[k].name.toLowerCase().includes(cardName.toLowerCase()));
+                                if (key) cardInfo = cards[key];
+                            }
+                            expenses.push({
+                                id: Date.now() + Math.random(),
+                                description: desc,
+                                amount: monto,
+                                currency: row['Moneda'] || 'MXN',
+                                paymentMethod: method,
+                                cardInfo: cardInfo,
+                                installments: row['MSI'] || 0,
+                                date: fechaRaw
+                            });
+                            count++;
+                        }
+                    });
+                    saveExpenses();
+                    refreshUI();
+                    importFeedback.textContent = `Se importaron ${count} movimientos.`;
+                    importFeedback.classList.remove('hidden', 'text-red-500');
+                    importFeedback.classList.add('text-green-600');
+                };
+                reader.readAsArrayBuffer(file);
+            });
+
+            importPdfInput.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if(!file) return;
+                importFeedback.textContent = "Leyendo PDF... (Puede tardar)";
+                importFeedback.classList.remove('hidden');
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({data: arrayBuffer}).promise;
+                    let fullText = "";
+                    for(let i=1; i<=pdf.numPages; i++){
+                        const page = await pdf.getPage(i);
+                        const content = await page.getTextContent();
+                        const strings = content.items.map(item => item.str);
+                        fullText += strings.join(" ") + "\n";
+                    }
+                    importFeedback.innerHTML = `<b>PDF Leído.</b><br>Recomendación: Copia los datos a la plantilla Excel.<br><span class="text-xs text-gray-500">Inicio: ${fullText.substring(0, 50)}...</span>`;
+                    importFeedback.classList.add('text-blue-600');
+                } catch (err) {
+                    importFeedback.textContent = "Error leyendo PDF.";
+                    importFeedback.classList.add('text-red-500');
+                }
+            });
+
+            generateReportBtn.addEventListener('click', () => {
+                if (expenses.length === 0) { alert('No hay datos'); return; }
+                const data = expenses.map(e => ({
+                    Fecha: e.date,
+                    Concepto: e.description,
+                    Lugar: e.location,
+                    Monto: Math.abs(e.amount),
+                    Tipo: e.amount < 0 ? 'Abono' : 'Cargo',
+                    Moneda: e.currency,
+                    Metodo: e.paymentMethod,
+                    Tarjeta: e.cardInfo ? e.cardInfo.name : '',
+                    MSI: e.installments > 0 ? e.installments : '',
+                    Pago_Estimado: calculatePaymentDate(e)
+                }));
+                const ws = XLSX.utils.json_to_sheet(data);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Reporte");
+                try {
+                    const wbout = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+                    const blob = new Blob([wbout], {type:"application/octet-stream"});
+                    const file = new File([blob], "Reporte_Gastos.xlsx", {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+                    if (navigator.canShare && navigator.canShare({files: [file]})) {
+                        navigator.share({ files: [file], title: 'Reporte', text: 'Adjunto reporte.' });
+                    } else {
+                        XLSX.writeFile(wb, "Reporte_Gastos.xlsx");
+                        alert("Descargado.");
+                    }
+                } catch(e) { XLSX.writeFile(wb, "Reporte_Gastos.xlsx"); }
+            });
+
+            dateInput.value = new Date().toISOString().slice(0,10);
+            setTransactionType('expense');
+            refreshUI();
+        });
+    </script>
+</body>
+</html>
